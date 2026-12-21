@@ -15,10 +15,12 @@ import { fetchExchangeOrderBook, fetchHyperliquidPerps } from "./orderbook.js";
 import { placeLimitOrder, type PlaceLimitOrderOptions } from "./orders.js";
 import { bookToTicker, fetchTicker } from "./ticker.js";
 import { ALL_EXCHANGES, INTERVALS, type ExchangeId, type ExchangeTicker } from "./types.js";
+import { dedupeExchanges, normalizeCoins, validateSymbol } from "./validation.js";
 
 const exchangeSchema = z.enum(ALL_EXCHANGES);
 const symbolSchema = z
   .string()
+  .trim()
   .min(1)
   .describe("Base asset, for example BTC, ETH or SOL. Quote suffixes such as USDT or -PERP are stripped.");
 const exchangesSchema = z
@@ -39,21 +41,21 @@ export const candlesArgsSchema = z.object({
   limit: z.number().int().min(1).max(200).optional().describe("Number of candles, defaults to 24."),
 });
 export const marketsArgsSchema = z.object({
-  base: z.string().optional().describe("Base asset to inspect, for example BTC."),
-  query: z.string().optional().describe("Free-text symbol search when base is omitted."),
+  base: z.string().trim().optional().describe("Base asset to inspect, for example BTC."),
+  query: z.string().trim().optional().describe("Free-text symbol search when base is omitted."),
   exchanges: exchangesSchema,
   limit: z.number().int().min(1).max(100).optional().describe("Maximum markets returned, defaults to 20."),
 });
 export const fundingArgsSchema = z.object({
-  coins: z.array(z.string()).optional().describe("Coins to include, for example BTC and ETH. Omit for top markets."),
+  coins: z.array(z.string().trim().min(1)).optional().describe("Coins to include, for example BTC and ETH. Omit for top markets."),
   limit: z.number().int().min(1).max(100).optional().describe("Maximum perps returned, defaults to 15."),
 });
 export const limitOrderArgsSchema = z.object({
   exchange: exchangeSchema,
   symbol: symbolSchema,
   side: z.enum(["buy", "sell"]),
-  size: z.number().positive().describe("Order size in base asset units."),
-  price: z.number().positive().describe("Limit price in quote units."),
+  size: z.number().finite().positive().describe("Order size in base asset units."),
+  price: z.number().finite().positive().describe("Limit price in quote units."),
   dryRun: z.boolean().optional().describe("Omit or true prepares only. False submits when credentials exist."),
 });
 
@@ -119,21 +121,24 @@ export function createCryptoGeminiTools(options: { includeOrderTool?: boolean } 
 export interface CryptoGeminiExecuteOptions extends PlaceLimitOrderOptions {
   /** Allow prepare_or_place_limit_order. Defaults to true; the tool itself still defaults to dry run. */
   includeOrderTool?: boolean;
+  /** Default exchanges queried when the model omits exchanges. Defaults to all 10 exchanges. */
+  exchanges?: readonly ExchangeId[];
+  /** Per-exchange timeout in milliseconds for market lookups. */
+  timeoutMs?: number;
 }
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function pickExchanges(exchanges?: readonly ExchangeId[]): readonly ExchangeId[] {
-  return exchanges && exchanges.length > 0 ? exchanges : ALL_EXCHANGES;
-}
-
 async function runTool(name: string, args: unknown, options: CryptoGeminiExecuteOptions): Promise<Record<string, unknown>> {
+  const defaultScope = dedupeExchanges(options.exchanges, ALL_EXCHANGES);
+
   switch (name) {
     case "get_crypto_ticker": {
-      const { symbol, exchanges } = tickerArgsSchema.parse(args);
-      const targets = pickExchanges(exchanges);
+      const parsed = tickerArgsSchema.parse(args);
+      const symbol = validateSymbol(parsed.symbol, "symbol");
+      const targets = dedupeExchanges(parsed.exchanges, defaultScope);
       const settled = await Promise.allSettled(targets.map((ex) => fetchTicker(ex, symbol)));
       const tickers: ExchangeTicker[] = [];
       const errors: { exchange: ExchangeId; message: string }[] = [];
@@ -146,7 +151,10 @@ async function runTool(name: string, args: unknown, options: CryptoGeminiExecute
       return { symbol, tickers, errors };
     }
     case "get_crypto_orderbook": {
-      const { exchange = "hyperliquid", symbol, depth = 10 } = orderBookArgsSchema.parse(args);
+      const parsed = orderBookArgsSchema.parse(args);
+      const exchange = parsed.exchange ?? "hyperliquid";
+      const symbol = validateSymbol(parsed.symbol, "symbol");
+      const depth = parsed.depth ?? 10;
       const book = await fetchExchangeOrderBook(exchange, symbol, depth);
       const ticker = bookToTicker(book);
       return {
@@ -160,24 +168,47 @@ async function runTool(name: string, args: unknown, options: CryptoGeminiExecute
       };
     }
     case "get_crypto_candles": {
-      const { exchange = "hyperliquid", symbol, interval = "1h", limit = 24 } = candlesArgsSchema.parse(args);
+      const parsed = candlesArgsSchema.parse(args);
+      const exchange = parsed.exchange ?? "hyperliquid";
+      const symbol = validateSymbol(parsed.symbol, "symbol");
+      const interval = parsed.interval ?? "1h";
+      const limit = parsed.limit ?? 24;
       const candles = await fetchCandles({ exchange, symbol, interval, limit });
       return { exchange, symbol, interval, candles };
     }
     case "get_crypto_markets": {
-      const { base, query, exchanges, limit = 20 } = marketsArgsSchema.parse(args);
-      const scope = { exchanges: exchanges && exchanges.length > 0 ? [...exchanges] : undefined };
-      const result = base ? await inspectBase(base, scope) : await searchMarkets(query ?? "", { ...scope, limit });
+      const parsed = marketsArgsSchema.parse(args);
+      const limit = parsed.limit ?? 20;
+      const targets = dedupeExchanges(parsed.exchanges, defaultScope);
+      const scope = { exchanges: targets, timeoutMs: options.timeoutMs };
+      const base = parsed.base ? validateSymbol(parsed.base, "base") : undefined;
+      const result = base ? await inspectBase(base, scope) : await searchMarkets(parsed.query ?? "", { ...scope, limit });
       return { ...result, markets: result.markets.slice(0, limit) };
     }
     case "get_hyperliquid_funding": {
-      const { coins, limit = 15 } = fundingArgsSchema.parse(args);
+      const parsed = fundingArgsSchema.parse(args);
+      const coins = normalizeCoins(parsed.coins);
+      const limit = parsed.limit ?? 15;
       return { perps: await fetchHyperliquidPerps(coins, limit) };
     }
     case "prepare_or_place_limit_order": {
       if (options.includeOrderTool === false) throw new Error("prepare_or_place_limit_order is disabled");
-      const { dryRun = true, ...input } = limitOrderArgsSchema.parse(args);
-      return { result: await placeLimitOrder({ ...input, dryRun }, options) };
+      const parsed = limitOrderArgsSchema.parse(args);
+      const symbol = validateSymbol(parsed.symbol, "symbol");
+      const dryRun = parsed.dryRun ?? true;
+      return {
+        result: await placeLimitOrder(
+          {
+            exchange: parsed.exchange,
+            symbol,
+            side: parsed.side,
+            size: parsed.size,
+            price: parsed.price,
+            dryRun,
+          },
+          options,
+        ),
+      };
     }
     default:
       throw new Error("Unknown function: " + name);

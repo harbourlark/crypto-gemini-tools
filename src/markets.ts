@@ -1,13 +1,4 @@
-import { RestClient as HyperliquidClient } from '@siebly/hyperliquid-api';
-import { MainClient as BinanceClient } from 'binance';
-import { RestClientV5 as BybitClient } from 'bybit-api';
-import { RestClient as OkxClient } from 'okx-api';
-import { RestClientV2 as BitgetClient } from 'bitget-api';
-import { SpotClient as KucoinSpotClient } from 'kucoin-api';
-import { RestClient as GateClient } from 'gateio-api';
-import { CBAdvancedTradeClient as CoinbaseClient } from 'coinbase-api';
-import { SpotClient as KrakenSpotClient } from '@siebly/kraken-api';
-import { SpotClient as HtxSpotClient } from '@siebly/htx-api';
+import { getPublicClient } from "./clients.js";
 
 import {
   ALL_EXCHANGES,
@@ -55,7 +46,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 async function fetchHyperliquid(): Promise<MarketSpec[]> {
-  const client = new HyperliquidClient();
+  const client = getPublicClient("hyperliquid");
   const meta = await client.getPerpMetadata();
   return meta.universe.map((asset) => ({
     exchange: 'hyperliquid',
@@ -72,7 +63,7 @@ async function fetchHyperliquid(): Promise<MarketSpec[]> {
 }
 
 async function fetchBinance(): Promise<MarketSpec[]> {
-  const client = new BinanceClient();
+  const client = getPublicClient("binance");
   const info = await client.getExchangeInfo();
   return info.symbols.map((s) => {
     const priceFilter = s.filters.find((f) => f.filterType === 'PRICE_FILTER');
@@ -99,7 +90,7 @@ async function fetchBinance(): Promise<MarketSpec[]> {
 }
 
 async function fetchBybit(): Promise<MarketSpec[]> {
-  const client = new BybitClient();
+  const client = getPublicClient("bybit");
   const res = await client.getInstrumentsInfo({ category: 'spot' });
   return res.result.list.map((item) => ({
     exchange: 'bybit',
@@ -115,7 +106,7 @@ async function fetchBybit(): Promise<MarketSpec[]> {
 }
 
 async function fetchOkx(): Promise<MarketSpec[]> {
-  const client = new OkxClient();
+  const client = getPublicClient("okx");
   const list = await client.getInstruments({ instType: 'SPOT' });
   return list.map((item) => ({
     exchange: 'okx',
@@ -131,7 +122,7 @@ async function fetchOkx(): Promise<MarketSpec[]> {
 }
 
 async function fetchBitget(): Promise<MarketSpec[]> {
-  const client = new BitgetClient();
+  const client = getPublicClient("bitget");
   const res = await client.getSpotSymbolInfo();
   return res.data.map((item) => ({
     exchange: 'bitget',
@@ -147,7 +138,7 @@ async function fetchBitget(): Promise<MarketSpec[]> {
 }
 
 async function fetchKucoin(): Promise<MarketSpec[]> {
-  const client = new KucoinSpotClient();
+  const client = getPublicClient("kucoin");
   const res = await client.getSymbols();
   return res.data.map((item) => ({
     exchange: 'kucoin',
@@ -163,7 +154,7 @@ async function fetchKucoin(): Promise<MarketSpec[]> {
 }
 
 async function fetchGateio(): Promise<MarketSpec[]> {
-  const client = new GateClient();
+  const client = getPublicClient("gateio");
   const list = await client.getSpotCurrencyPairs();
   return list.map((item) => ({
     exchange: 'gateio',
@@ -179,7 +170,7 @@ async function fetchGateio(): Promise<MarketSpec[]> {
 }
 
 async function fetchCoinbase(): Promise<MarketSpec[]> {
-  const client = new CoinbaseClient();
+  const client = getPublicClient("coinbase");
   const res = await client.getPublicProducts({ product_type: 'SPOT' });
   const products = res.products ?? [];
   return products.map((item) => ({
@@ -196,7 +187,7 @@ async function fetchCoinbase(): Promise<MarketSpec[]> {
 }
 
 async function fetchKraken(): Promise<MarketSpec[]> {
-  const client = new KrakenSpotClient();
+  const client = getPublicClient("kraken");
   const res = await client.getAssetPairs();
   return Object.entries(res.result).map(([key, pair]) => {
     const wsParts = pair.wsname ? pair.wsname.split('/') : null;
@@ -223,7 +214,7 @@ async function fetchKraken(): Promise<MarketSpec[]> {
 }
 
 async function fetchHtx(): Promise<MarketSpec[]> {
-  const client = new HtxSpotClient();
+  const client = getPublicClient("htx");
   const res = await client.getTradingSymbols();
   return res.data.map((item) => ({
     exchange: 'htx',

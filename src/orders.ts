@@ -151,7 +151,7 @@ export function prepareLimitOrder(
 
 function requireKeys(exchange: ExchangeId, creds: ApiKeyCredentials | undefined): ApiKeyCredentials {
   if (!creds) {
-    throw new Error(`No credentials configured for ${exchange}. Pass them via createCryptoLangChainTools({ credentials }).`);
+    throw new Error(`No credentials configured for ${exchange}. Pass them via executeCryptoFunctionCall / handleFunctionCalls / runCryptoGeminiAgent({ credentials }).`);
   }
   return creds;
 }
