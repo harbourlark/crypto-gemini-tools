@@ -51,17 +51,23 @@ const expected = [
   "get_crypto_markets",
   "get_hyperliquid_funding",
   "prepare_or_place_limit_order",
+  "analyse_crypto_orderbook_imbalance",
+  "analyse_cross_exchange_spread",
+  "analyse_hyperliquid_funding_extremes",
+  "analyse_crypto_candles",
 ];
 const names = cryptoGeminiFunctionDeclarations.map((d) => d.name);
 check(
-  "6 FunctionDeclarations with JSON schemas",
+  "10 FunctionDeclarations with JSON schemas",
   expected.every((n) => names.includes(n)) &&
     cryptoGeminiFunctionDeclarations.every((d) => typeof d.parametersJsonSchema === "object" && !!d.description),
   names.join(", "),
 );
-check("Default tool bundle has 6 tools", cryptoGeminiTools.length === 1 && cryptoGeminiTools[0]?.functionDeclarations?.length === 6);
+check("Default tool bundle has 10 tools", cryptoGeminiTools.length === 1 && cryptoGeminiTools[0]?.functionDeclarations?.length === 10);
 const readOnlyTools = createCryptoGeminiTools({ includeOrderTool: false });
-check("Read-only tool bundle omits order tool", readOnlyTools[0]?.functionDeclarations?.length === 5);
+check("Read-only tool bundle omits order tool (9 tools)", readOnlyTools[0]?.functionDeclarations?.length === 9);
+const coreOnlyTools = createCryptoGeminiTools({ includeAnalyticsTools: false });
+check("Core-only tool bundle omits analytics tools (6 tools)", coreOnlyTools[0]?.functionDeclarations?.length === 6);
 
 // 2. Lazy Siebly client cache
 clearClientCache();
@@ -91,6 +97,15 @@ const disabledOrderErr = getError(
   ),
 );
 check("Respects includeOrderTool: false", typeof disabledOrderErr === "string" && disabledOrderErr.includes("disabled"), disabledOrderErr ?? "");
+
+const disabledAnalyticsErr = getError(
+  await call("analyse_crypto_orderbook_imbalance", { symbol: "BTC" }, { includeAnalyticsTools: false }),
+);
+check(
+  "Respects includeAnalyticsTools: false",
+  typeof disabledAnalyticsErr === "string" && disabledAnalyticsErr.includes("disabled"),
+  disabledAnalyticsErr ?? "",
+);
 
 const unknownFnErr = getError(await call("unknown_crypto_fn", {}));
 check("Rejects unknown function name", typeof unknownFnErr === "string" && unknownFnErr.includes("Unknown function"), unknownFnErr ?? "");
@@ -130,7 +145,40 @@ const funding = getOutput(await call("get_hyperliquid_funding", { coins: ["BTC",
 const perpCount = Array.isArray(funding?.perps) ? funding.perps.length : 0;
 check("get_hyperliquid_funding BTC/ETH/SOL (deduped)", perpCount === 3, perpCount + " perps");
 
-// 5. Dry-run order & notional guardrail
+// 5. Live mainnet analytics tools (zero API keys)
+const imbalanceOut = getOutput(await call("analyse_crypto_orderbook_imbalance", { exchange: "hyperliquid", symbol: "BTC", levels: 10 }));
+const imbalance = imbalanceOut?.imbalance as Record<string, unknown> | undefined;
+check(
+  "analyse_crypto_orderbook_imbalance Hyperliquid BTC",
+  typeof imbalance?.notionalImbalance === "number" && typeof imbalance?.bias === "string",
+  "bias=" + imbalance?.bias + ", imb=" + imbalance?.notionalImbalance,
+);
+
+const spreadOut = getOutput(await call("analyse_cross_exchange_spread", { symbol: "BTC", exchanges: ["hyperliquid", "binance", "okx"] }));
+const spreadSummary = spreadOut?.summary as Record<string, unknown> | undefined;
+check(
+  "analyse_cross_exchange_spread BTC (Hyperliquid/Binance/OKX)",
+  spreadSummary?.venueCount === 3 && typeof spreadSummary?.midDispersionBps === "number",
+  "median=" + spreadSummary?.medianMid + ", disp=" + spreadSummary?.midDispersionBps + " bps",
+);
+
+const fundingExtOut = getOutput(await call("analyse_hyperliquid_funding_extremes", { topN: 3, minDayVolumeUsd: 1_000_000, universeLimit: 80 }));
+const extremes = fundingExtOut?.extremes as Record<string, unknown> | undefined;
+check(
+  "analyse_hyperliquid_funding_extremes live scan",
+  typeof extremes?.universeCount === "number" && Number(extremes.universeCount) > 0,
+  "universe=" + extremes?.universeCount + ", avg=" + extremes?.averageAnnualisedPct + "%",
+);
+
+const candleSummaryOut = getOutput(await call("analyse_crypto_candles", { exchange: "hyperliquid", symbol: "ETH", interval: "1h", limit: 12 }));
+const candleSummary = candleSummaryOut?.summary as Record<string, unknown> | undefined;
+check(
+  "analyse_crypto_candles Hyperliquid ETH 1h",
+  typeof candleSummary?.vwap === "number" && typeof candleSummary?.realisedVolatilityBps === "number",
+  "vwap=" + candleSummary?.vwap + ", vol=" + candleSummary?.realisedVolatilityBps + " bps",
+);
+
+// 6. Dry-run order & notional guardrail
 const btc = getOutput(await call("get_crypto_orderbook", { exchange: "hyperliquid", symbol: "BTC", depth: 1 }));
 const btcMid = typeof btc?.midPrice === "number" ? btc.midPrice : 0;
 const price = Math.round(btcMid * 0.95);

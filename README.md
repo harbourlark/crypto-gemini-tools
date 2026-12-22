@@ -15,7 +15,7 @@ Hyperliquid is the default exchange. Every exchange call goes through an officia
   User prompt
        |
        v
-  GoogleGenAI (@google/genai)  <---  cryptoGeminiTools (6 FunctionDeclarations + JSON Schemas)
+  GoogleGenAI (@google/genai)  <---  cryptoGeminiTools (10 FunctionDeclarations + JSON Schemas)
        |
        |  response.functionCalls
        v
@@ -35,6 +35,7 @@ Hyperliquid is the default exchange. Every exchange call goes through an officia
 git clone https://github.com/harbourlark/crypto-gemini-tools.git
 cd crypto-gemini-tools
 npm install
+npm test
 npm run smoke
 ```
 
@@ -86,7 +87,7 @@ const { text, turns } = await runCryptoGeminiAgent(
   "Compare ETH bid/ask spreads on Hyperliquid, Binance and Coinbase",
   {
     model: "gemini-2.5-flash",
-    includeOrderTool: false, // read-only mode (5 market data tools)
+    includeOrderTool: false, // read-only mode (9 market data + analytics tools)
     exchanges: ["hyperliquid", "binance", "coinbase"],
   },
 );
@@ -103,12 +104,30 @@ console.log(text, { turns });
 | `get_crypto_markets` | Live instrument specs (symbol, status, tick/step/min size, max leverage) | All 10 exchanges, limit `20` |
 | `get_hyperliquid_funding` | Live Hyperliquid perpetual funding (hourly & annualised), OI, mark/oracle/mid | Top `15` by 24h notional volume |
 | `prepare_or_place_limit_order` | Guarded limit order checked against live mid & USD notional cap | `dryRun: true` (never submits unless explicit) |
+| `analyse_crypto_orderbook_imbalance` | Live L2 notional bid/ask imbalance, bid share, spread in bps and directional bias | `hyperliquid`, top `10` levels |
+| `analyse_cross_exchange_spread` | Cross-exchange lowest ask, highest bid, median mid, dispersion bps and crossed spread bps | All 10 exchanges |
+| `analyse_hyperliquid_funding_extremes` | Scans live Hyperliquid perp funding rates and ranks highest positive / most negative tails | Top `5` each, min `$1M` 24h volume |
+| `analyse_crypto_candles` | Live OHLCV return, VWAP, average intrabar range bps and realised log-return volatility bps | `hyperliquid`, `1h`, `24` candles |
+
+### Pure analytics subpath (`crypto-gemini-tools/analytics`)
+
+Import the deterministic analytics helpers directly with zero network calls for testing, backtesting pipelines, or custom Gemini tools:
+
+```ts
+import {
+  computeOrderBookImbalance,
+  summariseCrossExchangeSpread,
+  summariseCandles,
+  rankHyperliquidFundingExtremes,
+} from "crypto-gemini-tools/analytics";
+```
 
 ## Options (`CryptoGeminiExecuteOptions` / `RunCryptoGeminiAgentOptions`)
 
 | Option | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `includeOrderTool` | `boolean` | `true` | Set `false` for read-only market agents (removes `prepare_or_place_limit_order`) |
+| `includeAnalyticsTools` | `boolean` | `true` | Set `false` to expose only the 6 core data/order tools (5 if `includeOrderTool` is also `false`) |
 | `exchanges` | `ExchangeId[]` | All 10 | Default exchange subset when the model omits `exchanges` |
 | `timeoutMs` | `number` | SDK default | Per-exchange timeout for market catalogue queries |
 | `credentials` | `ExchangeCredentials` | `undefined` | Required only when submitting orders with `dryRun: false` |

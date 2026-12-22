@@ -1,6 +1,6 @@
 {
   "name": "crypto-gemini-tools",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Google Gemini (@google/genai) TypeScript function calling tools for live crypto market data, Hyperliquid funding, and guarded limit orders across 10 exchanges via Siebly SDKs",
   "author": "harbourlark",
   "type": "module",
@@ -11,7 +11,12 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./analytics": {
+      "types": "./dist/analytics.d.ts",
+      "import": "./dist/analytics.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -23,9 +28,10 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
     "smoke": "tsc && node dist/examples/smoke.js",
     "agent": "tsc && node dist/examples/agent.js",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "engines": {
     "node": ">=20.0.0"
