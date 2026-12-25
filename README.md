@@ -1,5 +1,6 @@
 # crypto-gemini-tools
 
+[![npm version](https://img.shields.io/npm/v/crypto-gemini-tools.svg)](https://www.npmjs.com/package/crypto-gemini-tools)
 [![CI](https://github.com/harbourlark/crypto-gemini-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/crypto-gemini-tools/actions/workflows/ci.yml)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)](https://www.typescriptlang.org/)
