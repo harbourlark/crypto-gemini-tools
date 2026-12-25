@@ -23,7 +23,8 @@
     "README.md",
     "LICENSE",
     "SECURITY.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "llms.txt"
   ],
   "scripts": {
     "build": "tsc",
@@ -67,7 +68,13 @@
     "coinbase",
     "kraken",
     "htx",
-    "siebly"
+    "siebly",
+    "hyperliquid-typescript-sdk",
+    "hyperliquid-javascript-sdk",
+    "binance-typescript-sdk",
+    "bybit-api",
+    "okx-api",
+    "crypto-exchange-api-typescript"
   ],
   "dependencies": {
     "@google/genai": "^3.12.0",
