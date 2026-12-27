@@ -8,7 +8,7 @@
 
 Typed Google Gemini (`@google/genai`) function calling tools in TypeScript for live crypto market data, Hyperliquid perpetual funding, L2 order books, OHLCV candlesticks, instrument lookup, and guarded limit orders across 10 exchanges, powered by the [Siebly](https://siebly.io) exchange SDKs ([docs.siebly.com](https://docs.siebly.com/) | [siebly.com](https://siebly.com)).
 
-Hyperliquid is the default exchange. Every exchange call goes through an official Siebly SDK with lazy per-exchange client caching, so there are no hand-written REST calls or hardcoded API URLs to maintain.
+Hyperliquid is the default exchange. Every exchange call goes through a leading community maintained open-source Siebly SDK with lazy per-exchange client caching, so there are no hand-written REST calls or hardcoded API URLs to maintain.
 
 ## Architecture
 
